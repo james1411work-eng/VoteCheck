@@ -79,6 +79,7 @@ public sealed class VoteSyncService : BackgroundService {
         RewindOnce( conn, "split_backfill", "record the government and district breakdowns" );
         RereadMinutesOnce( conn, "minutes_reports", "read the committee reports they refer to" );
         RereadMinutesOnce( conn, "minutes_more_forms", "read the proposals it did not recognise before" );
+        RereadMinutesOnce( conn, "minutes_dissent_statements", "find more of the statements taken from dissents" );
 
         var cursor = int.TryParse( GetState( conn, "vote_cursor" ), out var stored ) ? stored : 0;
         var imported = 0;

@@ -41,6 +41,11 @@ namespace VoteCheck.Core.Models
         private static readonly Regex StatementHeading = new(
             @"^Vastalauseen\s+lausu\w*ehdotu\w*(?:\s+(?<n>\d+))?$", RegexOptions.CultureInvariant);
 
+        // The dissent's motion that announces them: "että hyväksytään yksi lausuma (Vastalauseen
+        // lausumaehdotus)".
+        private static readonly Regex StatementMotion = new(
+            @"\(Vastalauseen\s+lausu\w*ehdotu\w*\)\s*\.?$", RegexOptions.CultureInvariant);
+
         public static Mietinto Parse(string xml)
         {
             var report = new Mietinto();
@@ -90,6 +95,8 @@ namespace VoteCheck.Core.Models
                 {
                     Numero = match.Groups["n"].Success ? int.Parse(match.Groups["n"].Value) : null,
                     Lausumat = Statements(dissent),
+                    EhdottaaLausumia = dissent.Descendants().Any(e => e.Name.LocalName == "SuppeaLausumaKannanottoOsa"
+                        || StatementHeading.IsMatch(Text(e)) || StatementMotion.IsMatch(Text(e))),
                     Pykalat = Sections(dissent.Descendants().Where(e => e.Name.LocalName == "Saados")),
                 });
             }
@@ -107,12 +114,24 @@ namespace VoteCheck.Core.Models
         // holds their count to what the minutes said.
         private static IReadOnlyList<string> Statements(XElement dissent)
         {
+            // Usually in a part of their own, but some reports leave them among the motions.
+            var parts = dissent.Descendants().Where(e => e.Name.LocalName == "SuppeaLausumaKannanottoOsa").ToList();
+            var amongMotions = parts.Count == 0;
+            if (amongMotions)
+                parts = dissent.Descendants().Where(e => e.Name.LocalName == "PonsiOsa").ToList();
+
             var found = new List<(int? Number, string Text)>();
-            foreach (var part in dissent.Descendants().Where(e => e.Name.LocalName == "SuppeaLausumaKannanottoOsa"))
+            foreach (var part in parts)
             {
                 // What stands before the heading is the dissent's motion, not a statement.
                 var elements = part.Elements().ToList();
                 var start = elements.FindIndex(e => StatementHeading.IsMatch(Text(e)));
+                if (start < 0 && amongMotions)
+                {
+                    start = elements.FindIndex(e => StatementMotion.IsMatch(Text(e))) + 1;
+                    if (start == 0)
+                        continue;
+                }
                 int? heading = null;
                 foreach (var e in elements.Skip(Math.Max(start, 0)))
                 {
@@ -161,11 +180,20 @@ namespace VoteCheck.Core.Models
                 var named = Vastalauseet
                     .Where(d => reference.Vastalause == null || d.Numero == reference.Vastalause)
                     .ToList();
+                // For statements, whose count is checked below, two looser readings are safe.
+                // "Vastalauseen mukaiset" in a report with several dissents: the one that has
+                // statements. "Vastalauseen 2" where the report titles every one of them just
+                // "Vastalause": the second.
+                if (reference.Lausuma != null && reference.Vastalause == null && named.Count > 1)
+                    named = named.Where(d => d.EhdottaaLausumia).ToList();
+                else if (reference.Lausuma != null && reference.Vastalause is int position && named.Count == 0
+                         && Vastalauseet.All(d => d.Numero == null))
+                    named = Vastalauseet.Skip(position - 1).Take(1).ToList();
                 if (named.Count != 1)
                     return false;
                 var dissent = named[0];
 
-                var name = dissent.Numero is int dn ? $"Vastalause {dn}" : "Vastalause";
+                var name = (dissent.Numero ?? reference.Vastalause) is int dn ? $"Vastalause {dn}" : "Vastalause";
                 if (reference.Lausuma is int n)
                 {
                     if (reference.Maara is int count && count != dissent.Lausumat.Count)
@@ -243,6 +271,9 @@ namespace VoteCheck.Core.Models
         // Its statements in order; statement n is at index n − 1.
         public IReadOnlyList<string> Lausumat { get; set; } = new List<string>();
 
+        // Whether it proposes statements at all, also when Lausumat could not be read.
+        public bool EhdottaaLausumia { get; set; }
+
         public IReadOnlyDictionary<(int Laki, string Pykala), string> Pykalat { get; set; } =
             new Dictionary<(int, string), string>();
     }
@@ -261,7 +292,7 @@ namespace VoteCheck.Core.Models
         public int? Lausuma { get; set; }
 
         // How many statements the minutes said the member made from this dissent. Checked
-        // against the dissent's own count before any is used.
+        // against the dissent's own count before any is used. Null when they said all of them.
         public int? Maara { get; set; }
 
         public int? Laki { get; set; }

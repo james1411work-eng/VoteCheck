@@ -67,6 +67,18 @@ namespace VoteCheck.Core.Models
             @"(?:,\s+(?:ja\s+)?|\s+ja\s+)(?=(?:edustaja\s+)?\p{Lu}[\p{L}\-]*(?:\s+\p{Lu}[\p{L}\-]*)+\s+on\s[^,]*\bkannattamana\b)",
             RegexOptions.CultureInvariant, RegexTimeout);
 
+        // The same with the verb ahead of the names: "Lisäksi keskustelussa on Kim Berg Laura
+        // Meriluodon kannattamana tehnyt … ja Pekka Aittakumpu Vesa Kallion kannattamana …". The
+        // members after the first may leave the verb to be understood.
+        private static readonly Regex VerbFirst = new(
+            @"^(?:on|ovat)\s+(?=(?:edustaja\s+)?\p{Lu})", RegexOptions.CultureInvariant, RegexTimeout);
+        private static readonly Regex VerbFirstBreak = new(
+            @"(?:,\s+(?:ja\s+)?|\s+ja\s+)(?=(?:edustaja\s+)?\p{Lu}[\p{L}\-]*(?:\s+(?:edustaja\s+)?\p{Lu}[\p{L}\-]*)+\s+kannattamana\b)",
+            RegexOptions.CultureInvariant, RegexTimeout);
+        private static readonly Regex VerbFirstClause = new(
+            @"^(?<who>.+?)\s+kannattamana\s+(?:(?<verb>tehnyt|ehdottanut,)\s+)?(?<what>.+)$",
+            RegexOptions.CultureInvariant, RegexTimeout);
+
         // "edustaja Tiina Elo on edustaja Krista Mikkosen kannattamana ehdottanut, että …"
         private static readonly Regex DescribedClause = new(
             @"^(?:edustaja\s+)?(?<owner>[^,]+?)\s+on\s+.*?\bkannattamana\s+" + AgainstSpeakers + @"ehdottanut,\s+että\s+(?<text>.+?)[.,]?$",
@@ -75,8 +87,10 @@ namespace VoteCheck.Core.Models
         // "edustaja Tiina Elo on … kannattamana tehnyt vastalauseen 1 mukaiset neljä
         // lausumaehdotusta" — statements taken over from a dissenting opinion, whose words are in
         // the committee report. The member's "ehdotus 2" is then the dissent's statement 2.
+        // "Vastalauseen mukaiset lausumaehdotukset" are all of them. More can follow that are not
+        // the dissent's: "… ja lisäksi kaksi lausumaehdotusta, jotka on toimitettu edustajille".
         private static readonly Regex DissentClause = new(
-            @"^(?:edustaja\s+)?(?<owner>[^,]+?)\s+on\s+.*?\bkannattamana\s+tehnyt\s+vastalauseen\s+(?:(?<v>\d+)\s+)?mukais(?:en\s+lausumaehdotuksen|et\s+(?<k>\S+)\s+lausumaehdotusta)[.,]?$",
+            @"^(?:edustaja\s+)?(?<owner>[^,]+?)\s+on\s+.*?\bkannattamana\s+tehnyt\s+vastalauseen\s+(?:(?<v>\d+)\s+)?mukais(?:en\s+lausumaehdotuksen|et\s+(?<k>\S+)\s+lausumaehdotusta|et\s+(?<all>lausumaehdotukset))(?<more>\s+ja\s+lisäksi\s+.+)?[.,]?$",
             RegexOptions.CultureInvariant, RegexTimeout);
 
         // A member's statements that did not come from a dissent, or not in a way this reads:
@@ -104,7 +118,7 @@ namespace VoteCheck.Core.Models
         // Proposer and seconder, told apart by the title before the second or, without titles,
         // by there being two names of two words each.
         private static readonly Regex ProposerAndSeconder = new(
-            @"^(?:edustaja\s+(?<owner>.+?)\s+edustaja\s+.+|(?<owner>\p{Lu}\S+\s+\p{Lu}\S+)\s+\p{Lu}\S+\s+\p{Lu}\S+)$",
+            @"^(?:edustaja\s+(?<owner>.+?)\s+edustaja\s+(?<seconder>.+)|(?<owner>\p{Lu}\S+\s+\p{Lu}\S+)\s+(?<seconder>\p{Lu}\S+\s+\p{Lu}\S+))$",
             RegexOptions.CultureInvariant, RegexTimeout);
 
         // A described proposal to adopt the laws as a dissent has them: "Lakiehdotukset
@@ -138,9 +152,10 @@ namespace VoteCheck.Core.Models
         };
 
         // A side naming one member's proposal: "Lauri Lylyn ehdotus", "Hanna Sarkkisen ehdotus 2",
-        // "Kim Bergin lausumaehdotus 3", "Ilmari Nurmisen vastalauseen 2 mukainen ehdotus 1".
+        // "Kim Bergin lausumaehdotus 3", "Ilmari Nurmisen vastalauseen 2 mukainen ehdotus 1",
+        // "edustaja Lylyn lausumaehdotus 2".
         private static readonly Regex OwnedSide = new(
-            @"^(?:edustaja\s+|ed\.\s+)?(?<owner>\p{Lu}[\p{L}\-]*(?:\s+\p{Lu}[\p{L}\-]*)+)\s+(?:vastalauseen\s+(?<v>\d+)\s+mukainen\s+)?(?:lausuma)?ehdotus(?:\s+(?<n>\d+))?$",
+            @"^(?:(?:edustaja\s+|ed\.\s+)(?<owner>\p{Lu}[\p{L}\-]*)|(?:edustaja\s+|ed\.\s+)?(?<owner>\p{Lu}[\p{L}\-]*(?:\s+\p{Lu}[\p{L}\-]*)+))\s+(?<dissent>vastalauseen\s+(?:(?<v>\d+)\s+)?mukainen\s+)?(?:lausuma)?ehdotus(?:\s+(?<n>\d+))?$",
             RegexOptions.CultureInvariant, RegexTimeout);
 
         // A side naming several members' proposals, voted on together because they say the same
@@ -357,10 +372,19 @@ namespace VoteCheck.Core.Models
             }
 
             var owner = match.Groups["owner"].Value;
+            if (!owner.Contains(' '))
+            {
+                // A surname alone names someone only when one proposer in the item has it.
+                var sharing = context.Proposers.Where(p => SameSurname(p, owner)).Distinct().ToList();
+                if (sharing.Count != 1)
+                    return option;
+                owner = sharing[0];
+            }
+
             var fromDissent = context.Dissents.Where(d => SameMember(d.Owner, owner)).ToList();
             if (match.Groups["v"].Success)
                 fromDissent = fromDissent.Where(d => d.Dissent == int.Parse(match.Groups["v"].Value)).ToList();
-            else if (context.OtherStatements.Any(o => SameMember(o, owner)))
+            else if (!match.Groups["dissent"].Success && context.OtherStatements.Any(o => SameMember(o, owner)))
                 fromDissent.Clear();
 
             if (match.Groups["n"].Success)
@@ -379,7 +403,7 @@ namespace VoteCheck.Core.Models
                 // "Tiina Elon ehdotus 2", where she took over a dissent's statements: its
                 // statement 2. Only when that is the one thing she took over, so the numbering
                 // cannot be hers across two sources.
-                else if (numbered.Count == 0 && fromDissent.Count == 1 && n <= fromDissent[0].Count)
+                else if (numbered.Count == 0 && fromDissent.Count == 1 && !(n > fromDissent[0].Count))
                 {
                     option.Viite = new MietintoViite
                     {
@@ -497,7 +521,7 @@ namespace VoteCheck.Core.Models
                 {
                     foreach (Match sentence in ProposalSentence.Matches(paragraph))
                     {
-                        foreach (var clause in ClauseBreak.Split(sentence.Groups["body"].Value))
+                        foreach (var clause in Clauses(sentence.Groups["body"].Value))
                         {
                             // One member's clause has one seconder. Two means the split missed
                             // a join this does not know, and reading on would hand one member's
@@ -519,12 +543,15 @@ namespace VoteCheck.Core.Models
                                 described.Add((d.Groups["owner"].Value.Trim(), Capitalise(text)));
                             }
                             else if (DissentClause.Match(clause.Trim()) is { Success: true } v
-                                     && Count(v.Groups["k"]) is int count)
+                                     && (v.Groups["all"].Success || Count(v.Groups["k"]) != null))
                             {
+                                var owner = v.Groups["owner"].Value.Trim();
                                 dissents.Add(new DissentProposal(
-                                    v.Groups["owner"].Value.Trim(),
+                                    owner,
                                     v.Groups["v"].Success ? int.Parse(v.Groups["v"].Value) : null,
-                                    count));
+                                    v.Groups["all"].Success ? null : Count(v.Groups["k"])));
+                                if (v.Groups["more"].Success)
+                                    otherStatements.Add(owner);
                             }
                             else if (NoConfidenceClause.Match(clause.Trim()) is { Success: true } c)
                             {
@@ -552,6 +579,31 @@ namespace VoteCheck.Core.Models
                 }
             }
             return new ItemContext(Array.Empty<NumberedProposal>(), described, dissents, otherStatements, noConfidence);
+        }
+
+        // The clauses of a proposal sentence, each as "X on Y:n kannattamana ehdottanut/tehnyt …".
+        private static IEnumerable<string> Clauses(string body)
+        {
+            if (VerbFirst.Match(body) is not { Success: true } start)
+                return ClauseBreak.Split(body);
+
+            var clauses = new List<string>();
+            string? verb = null;
+            foreach (var part in VerbFirstBreak.Split(body[start.Length..]))
+            {
+                var match = VerbFirstClause.Match(part);
+                var names = ProposerAndSeconder.Match(match.Groups["who"].Value);
+                // Reading on past a clause this does not follow could attach the wrong verb.
+                if (!match.Success || !names.Success)
+                    break;
+                if (match.Groups["verb"].Success)
+                    verb = match.Groups["verb"].Value;
+                else if (verb != "tehnyt")
+                    break;
+
+                clauses.Add($"{names.Groups["owner"].Value} on {names.Groups["seconder"].Value} kannattamana {verb} {match.Groups["what"].Value}");
+            }
+            return clauses;
         }
 
         // "neljä" → 4; an absent count is the singular form, one statement. Anything else is a
@@ -583,8 +635,13 @@ namespace VoteCheck.Core.Models
                     return false;
             }
 
-            var surname = a[^1];
-            var inflected = b[^1];
+            return SameSurname(nominative, genitive);
+        }
+
+        private static bool SameSurname(string nominative, string genitive)
+        {
+            var surname = nominative.Split(' ')[^1];
+            var inflected = genitive.Split(' ')[^1];
             var stem = Math.Max(3, surname.Length - 3);
             return inflected.Length >= stem
                 && string.Compare(surname, 0, inflected, 0, stem, StringComparison.OrdinalIgnoreCase) == 0;
@@ -610,8 +667,8 @@ namespace VoteCheck.Core.Models
         private sealed record NumberedProposal(int Number, string Owner, string Context, string Text);
 
         // A member's statements taken over from dissent Dissent (null: "vastalauseen mukaiset",
-        // the report's only one), Count of them.
-        private sealed record DissentProposal(string Owner, int? Dissent, int Count);
+        // the report's only one), Count of them (null: all it has).
+        private sealed record DissentProposal(string Owner, int? Dissent, int? Count);
 
         // What one item of the minutes says about the proposals voted on in it.
         private sealed record ItemContext(
@@ -619,7 +676,15 @@ namespace VoteCheck.Core.Models
             IReadOnlyList<(string Owner, string Text)> Described,
             IReadOnlyList<DissentProposal> Dissents,
             IReadOnlyList<string> OtherStatements,
-            IReadOnlyList<(string Owner, string Text)> NoConfidence);
+            IReadOnlyList<(string Owner, string Text)> NoConfidence)
+        {
+            public IEnumerable<string> Proposers =>
+                Numbered.Select(p => p.Owner)
+                    .Concat(Described.Select(p => p.Owner))
+                    .Concat(Dissents.Select(p => p.Owner))
+                    .Concat(OtherStatements)
+                    .Concat(NoConfidence.Select(p => p.Owner));
+        }
     }
 
     // One vote as the minutes record it.

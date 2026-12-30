@@ -219,6 +219,11 @@ in the archive:
 - One side can name several members' proposals (`Joona Räsäsen ehdotus 63 ja Saara Hyrkön
   ehdotus 64`), and a full stop after a number does not end a sentence (`1. lakiehdotus`,
   `19.3.2024`).
+- **The verb can come before the names**: `Lisäksi keskustelussa on Kim Berg Laura Meriluodon
+  kannattamana tehnyt …`, and a second member after `ja` may have no verb at all.
+- **"Ehdotus 2" can exist twice for one member**: once from a dissent and once handed out in the
+  chamber (`Pöytäkirjan liite 5A`). The vote says which only by `vastalauseen mukainen`
+  (2026-71-20 against 2026-71-23).
 
 ### Committee reports — the texts the minutes refer to
 
@@ -247,6 +252,12 @@ Things that cost time:
   `Vastalause 2 /vihr+vas`.
 - **A dissent's only statement has no number**, and a few dissents number the headings
   (`Vastalauseen lausumaehdotus 2`) or nothing. The count the minutes give is the check.
+- **The agriculture committee leaves statements among the dissent's motions** (`PonsiOsa`)
+  instead of in `SuppeaLausumaKannanottoOsa`.
+- **Dissents can all be titled just `Vastalause`** while the minutes call them 1 and 2. That is
+  their order; the signers' parties confirm it.
+- **The minutes can name the wrong dissent or count.** They give 2024-133-33…39 to dissent 2,
+  but the seven statements are in dissent 1. Such votes are left without a text.
 - **A dissent's section may lack `identifiointiTunnus`**, which the committee's always carry.
   Key sections by their heading, `PykalaTunnusKooste` (`"24 §"`), instead.
 - **Changes are marked inside the text.** A dissent's section reads `alle <PoistoTeksti>18

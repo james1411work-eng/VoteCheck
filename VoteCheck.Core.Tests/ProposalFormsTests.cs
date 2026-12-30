@@ -172,5 +172,108 @@ namespace VoteCheck.Core.Tests
             Assert.AreEqual(0, report.Vastalauseet[3].Lausumat.Count, "a skipped number");
             Assert.AreEqual(0, report.Vastalauseet[4].Lausumat.Count, "a paragraph that is not a statement");
         }
+
+        [TestMethod]
+        public void VerbBeforeTheNames_IsRead()
+        {
+            // 2023-64-10 and -14: the second member's verb is left out.
+            const string Sentence = "Keskustelussa Kim Berg on Laura Meriluodon kannattamana ehdottanut, että lakiehdotukset hylätään. "
+                + "Lisäksi keskustelussa on Kim Berg Laura Meriluodon kannattamana tehnyt vastalauseen 1 mukaiset neljä lausumaehdotusta "
+                + "ja Pekka Aittakumpu Vesa Kallion kannattamana vastalauseen 2 mukaisen lausumaehdotuksen. Selonteko hyväksyttiin.";
+
+            var first = Vote("Mietintö ”jaa”, Kim Bergin lausumaehdotus 3 ”ei”.", Sentence).Ei!.Viite!;
+            Assert.AreEqual((1, 3, 4), (first.Vastalause, first.Lausuma, first.Maara));
+            var second = Vote("Mietintö ”jaa”, Pekka Aittakummun lausumaehdotus ”ei”.", Sentence).Ei!.Viite!;
+            Assert.AreEqual((2, 1, 1), (second.Vastalause, second.Lausuma, second.Maara));
+            Assert.IsNull(Vote("Mietintö ”jaa”, Laura Meriluodon lausumaehdotus 1 ”ei”.", Sentence).Ei!.Viite, "the seconder");
+
+            // 2025-69-1, with titles.
+            Assert.AreEqual(3, Vote("Mietintö ”jaa”, Vesa Kallion ehdotus 1 ”ei”.",
+                "Keskustelussa on edustaja Vesa Kallio edustaja Petri Honkosen kannattamana tehnyt vastalauseen 1 mukaiset kolme lausumaehdotusta.").Ei!.Viite?.Maara);
+        }
+
+        [TestMethod]
+        public void DissentAndHandedOutStatements_AreToldApartByTheVote()
+        {
+            // 2026-71-20: "ehdotus 2" exists twice, in the dissent and in what was handed out.
+            const string Sentence = "Keskustelussa edustaja Saara Hyrkkö on edustaja Hanna Sarkkisen kannattamana tehnyt vastalauseen mukaiset kolme "
+                + "lausumaehdotusta ja lisäksi kaksi lausumaehdotusta, jotka on toimitettu edustajille. (Pöytäkirjan liite 5A)";
+
+            Assert.AreEqual((2, 3), Vote("Mietintö ”jaa”, Saara Hyrkön vastalauseen mukainen ehdotus 2 ”ei”.", Sentence).Ei!.Viite is { } v ? (v.Lausuma, v.Maara) : default);
+            Assert.IsNull(Vote("Mietintö ”jaa”, Saara Hyrkön ehdotus 2 ”ei”.", Sentence).Ei!.Viite);
+        }
+
+        [TestMethod]
+        public void SurnameAlone_IsUsedOnlyWhenOneProposerHasIt()
+        {
+            // 2024-53-2.
+            const string Lyly = "Keskustelussa edustaja Lauri Lyly on edustaja Jouni Ovaskan kannattamana tehnyt vastalauseen 1 mukaiset kolme lausumaehdotusta.";
+            Assert.AreEqual(2, Vote("Mietintö ”jaa”, edustaja Lylyn lausumaehdotus 2 ”ei”.", Lyly).Ei!.Viite?.Lausuma);
+
+            Assert.IsNull(Vote("Mietintö ”jaa”, edustaja Räsäsen ehdotus 1 ”ei”.",
+                "Keskustelussa edustaja Hanna Räsänen on edustaja Mika Riipin kannattamana tehnyt vastalauseen 1 mukaiset kolme lausumaehdotusta.",
+                "Keskustelussa edustaja Joona Räsänen on edustaja Pia Viitasen kannattamana ehdottanut, että asia palautetaan valiokuntaan.").Ei!.Viite);
+        }
+
+        [TestMethod]
+        public void AllOfADissentsStatements_NeedNoCount()
+        {
+            // 2026-52-2.
+            var vote = Vote("Mietintö ”jaa”, Pia Lohikosken ehdotus 2 ”ei”.",
+                "Keskustelussa edustaja Pia Lohikoski on edustaja Lauri Lylyn kannattamana tehnyt vastalauseen mukaiset lausumaehdotukset.");
+
+            Assert.IsTrue(Report(("Vastalause", Heading("Vastalauseen lausumaehdotukset") + Paragraph("1. Eduskunta edellyttää A.") + Paragraph("2. Eduskunta edellyttää B."))).Resolve(vote.Ei!));
+            Assert.AreEqual("Eduskunta edellyttää B.", vote.Ei!.Teksti);
+        }
+
+        [TestMethod]
+        public void StatementsAmongTheMotions_AreRead()
+        {
+            // The agriculture committee's reports: MmVM 3/2023, and MmVM 14/2026 with a heading.
+            static string Dissent(string title, string body) => $"<JasenMielipideOsa><OtsikkoTeksti>{title}</OtsikkoTeksti><PonsiOsa>{body}</PonsiOsa></JasenMielipideOsa>";
+            var report = Mietinto.Parse("<Mietinto>"
+                + Dissent("Vastalause 1", Paragraph("että hyväksytään yksi lausuma (Vastalauseen lausumaehdotus)") + Paragraph("Eduskunta edellyttää A."))
+                + Dissent("Vastalause 2", Paragraph("ja että hyväksytään kaksi lausumaa. (Vastalauseen lausumaehdotukset)")
+                    + "<KappaleKooste>Vastalauseen lausumaehdotukset</KappaleKooste>" + Paragraph("1. Eduskunta edellyttää B.") + Paragraph("2. Eduskunta edellyttää C."))
+                + Dissent("Vastalause 3", Paragraph("että lakiehdotus hylätään."))
+                + "</Mietinto>");
+
+            CollectionAssert.AreEqual(new[] { "Eduskunta edellyttää A." }, report.Vastalauseet[0].Lausumat.ToArray());
+            CollectionAssert.AreEqual(new[] { "Eduskunta edellyttää B.", "Eduskunta edellyttää C." }, report.Vastalauseet[1].Lausumat.ToArray());
+            Assert.AreEqual(0, report.Vastalauseet[2].Lausumat.Count);
+            Assert.IsFalse(report.Vastalauseet[2].EhdottaaLausumia);
+        }
+
+        [TestMethod]
+        public void UnnamedDissent_IsTheOnlyOneWithStatements()
+        {
+            string one = Heading("Vastalauseen lausumaehdotus") + Paragraph("Eduskunta edellyttää A.");
+            PoytakirjaVaihtoehto Side() => Vote("Mietintö ”jaa”, Johannes Yrttiahon ehdotus ”ei”.",
+                "Keskustelussa edustaja Johannes Yrttiaho on edustaja Pia Lohikosken kannattamana tehnyt vastalauseen mukaisen lausumaehdotuksen.").Ei!;
+            string Without(string title) => $"<JasenMielipideOsa><OtsikkoTeksti>{title}</OtsikkoTeksti></JasenMielipideOsa>";
+            string With(string title, string statements) => $"<JasenMielipideOsa><OtsikkoTeksti>{title}</OtsikkoTeksti><SuppeaLausumaKannanottoOsa>{statements}</SuppeaLausumaKannanottoOsa></JasenMielipideOsa>";
+
+            Assert.IsTrue(Mietinto.Parse($"<M>{With("Vastalause 1", one)}{Without("Vastalause 2")}</M>").Resolve(Side()));
+            // A second with statements, even ones this could not read, leaves it open.
+            Assert.IsFalse(Mietinto.Parse($"<M>{With("Vastalause 1", one)}{With("Vastalause 2", Paragraph("jotakin muuta"))}</M>").Resolve(Side()));
+        }
+
+        [TestMethod]
+        public void UnnumberedDissents_GoByTheirOrder()
+        {
+            // PuVM 2/2026 titles both "Vastalause"; the minutes call them 1 and 2.
+            PoytakirjaVaihtoehto Side(int dissent, string count) => Vote("Mietintö ”jaa”, Atte Harjanteen ehdotus 1 ”ei”.",
+                $"Keskustelussa edustaja Atte Harjanne on edustaja Hanna Holopaisen kannattamana tehnyt vastalauseen {dissent} mukaiset {count} lausumaehdotusta.").Ei!;
+            var report = Report(
+                ("Vastalause", Heading("Vastalauseen lausumaehdotus") + Paragraph("Eduskunta edellyttää A.")),
+                ("Vastalause", Heading("Vastalauseen lausumaehdotukset") + Paragraph("1. Eduskunta edellyttää B.") + Paragraph("2. Eduskunta edellyttää C.")));
+
+            var second = Side(2, "kaksi");
+            Assert.IsTrue(report.Resolve(second));
+            Assert.AreEqual("Eduskunta edellyttää B.", second.Teksti);
+            Assert.AreEqual("Vastalause 2", second.Kohta);
+            Assert.IsFalse(report.Resolve(Side(1, "kaksi")), "the count disagrees");
+            Assert.IsFalse(report.Resolve(Side(3, "kaksi")), "there is no third");
+        }
     }
 }
