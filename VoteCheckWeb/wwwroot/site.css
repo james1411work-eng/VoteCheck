@@ -416,7 +416,8 @@ h2 {
     border-left: 2px solid var( --rule );
     font-size: var( --text-sm );
 }
-.option-text p { margin: 0; }
+/* A side with several proposals has one to a line. */
+.option-text p, .option-preview { margin: 0; white-space: pre-line; }
 .option-context { display: block; font-variant-numeric: tabular-nums; }
 .option-text summary { cursor: pointer; list-style: none; }
 .option-text summary::-webkit-details-marker { display: none; }

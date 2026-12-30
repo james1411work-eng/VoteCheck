@@ -202,8 +202,8 @@ Minutes appear a few hours after the session; a handful of sessions have none at
 (2024/65, for one). A proposal made in an attachment (`Pöytäkirjan liite 6A`) is only referred
 to here, and its text lives in that attachment.
 
-Two ways the minutes' sentences go wrong for a reader that splits on the obvious markers, both
-seen in the archive:
+Ways the minutes' sentences go wrong for a reader that splits on the obvious markers, all seen
+in the archive:
 
 - A sentence can end in a dash rather than a capital: `…vastalauseen 1 mukaisena. — Selonteko
   ruotsiksi.`
@@ -211,7 +211,14 @@ seen in the archive:
   `ja edustaja X on …` with **no comma**. Read as one clause, the first member gets the second
   member's dissent (session 63/2026 attributed Mehtälä's dissent-2 statements to dissent 4 this
   way, caught only by comparing with the division titles' `(vl 2)`). `Poytakirja` refuses any
-  clause with more than one `kannattamana` in it.
+  clause with more than one `kannattamana` in it. Commas alone can join them too.
+- **Rejecting a law is never voted on under its proposer's name.** That vote is `hyväksyminen
+  ”jaa”, hylkääminen ”ei”`. A member who proposed rejecting the law *and* a statement is named
+  only in the vote on the statement. Taking their one described proposal as the text put
+  "Lakiehdotus hylätään" beside 19 votes on statements.
+- One side can name several members' proposals (`Joona Räsäsen ehdotus 63 ja Saara Hyrkön
+  ehdotus 64`), and a full stop after a number does not end a sentence (`1. lakiehdotus`,
+  `19.3.2024`).
 
 ### Committee reports — the texts the minutes refer to
 
@@ -236,6 +243,10 @@ Things that cost time:
   search: it returns HaVM 1 of 1992, 2004, 2015 and so on, ten at most. The matter
   (`GET /valtiopaivaasiat/{id}`) lists its documents in `kasittelynAsiakirjat.fi`, a list of
   lists, each with its exact `eduskuntatunnus` and `edktunnus`. Two GETs, no search.
+- **The finance committee puts the parties in a dissent's title**: `Vastalause 1 /sd`,
+  `Vastalause 2 /vihr+vas`.
+- **A dissent's only statement has no number**, and a few dissents number the headings
+  (`Vastalauseen lausumaehdotus 2`) or nothing. The count the minutes give is the check.
 - **A dissent's section may lack `identifiointiTunnus`**, which the committee's always carry.
   Key sections by their heading, `PykalaTunnusKooste` (`"24 §"`), instead.
 - **Changes are marked inside the text.** A dissent's section reads `alle <PoistoTeksti>18

@@ -78,6 +78,7 @@ public sealed class VoteSyncService : BackgroundService {
         RewindOnce( conn, "doc_backfill", "record which matter each division decides" );
         RewindOnce( conn, "split_backfill", "record the government and district breakdowns" );
         RereadMinutesOnce( conn, "minutes_reports", "read the committee reports they refer to" );
+        RereadMinutesOnce( conn, "minutes_more_forms", "read the proposals it did not recognise before" );
 
         var cursor = int.TryParse( GetState( conn, "vote_cursor" ), out var stored ) ? stored : 0;
         var imported = 0;
@@ -205,7 +206,7 @@ public sealed class VoteSyncService : BackgroundService {
         SqliteConnection conn, Poytakirja minutes, Dictionary<string, Mietinto?> reports, CancellationToken ct ) {
 
         foreach ( var vote in minutes.Aanestykset ) {
-            if ( vote.Mietinto.Length == 0 || ( vote.Jaa?.Viite == null && vote.Ei?.Viite == null ) )
+            if ( vote.Mietinto.Length == 0 || ( vote.Jaa?.ViittaaMietintoon != true && vote.Ei?.ViittaaMietintoon != true ) )
                 continue;
 
             var matter = DocumentOf( conn, vote.AanestysTunnus );
