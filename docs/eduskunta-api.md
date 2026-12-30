@@ -42,11 +42,8 @@ Any non-empty string works. There is no allowlist and no registration.
 The old table API (`avoindata.eduskunta.fi/api/v1/tables/...`) is scheduled for discontinuation
 at the end of 2026, and `api.eduskunta.fi` is its replacement. Nothing new should be built on it.
 
-**But note it has not gone anywhere yet.** As of 2026-09-21 the table endpoints still answer
-`200` with live rows, and `avoindata.eduskunta.fi` does not redirect at the HTTP level —
-contrary to what the banner in `design.md` says. If a migration deadline ever needs to be
-planned around, check it rather than trusting either document; the announcement lives on the
-site's own JS-rendered pages, not in a header.
+Nothing in this repository reads it any more; the desktop program that did was deleted on
+2026-12-30 (#68). On that day the table endpoints still answered `200` with no HTTP redirect.
 
 ### Rate limit: 450 POSTs per 3000 seconds per IP
 

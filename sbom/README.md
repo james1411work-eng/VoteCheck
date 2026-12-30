@@ -113,8 +113,7 @@ SHA-512 per deployable component, a creator and a timestamp on the document).
 
 ## What it does not cover, and what is still missing
 
-- **Only the web product.** The Avalonia desktop app (`WPFGUI`) is a separate product with
-  digital elements and would need its own SBOM; the test projects ship to nobody and are
+- **Only the web product.** The test projects ship to nobody and are
   excluded.
 - **No licence on the first-party components.** The repository has no `LICENSE` file, so
   `Edustajavahti` and `VoteCheck.Core` have nothing to declare. Adding one fills these in.

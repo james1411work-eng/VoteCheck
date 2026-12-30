@@ -3,8 +3,7 @@
 Check what Finnish MPs have been voting on. The product is a server-rendered website —
 live at **[edustajavahti.fi](https://edustajavahti.fi)** — serving a local mirror of
 [api.eduskunta.fi](https://api.eduskunta.fi/), with shareable permalinks for every division
-and a JSON API beside them. A cross-platform Avalonia desktop app also exists; it predates
-the site and is on the [legacy path](#the-legacy-desktop-app).
+and a JSON API beside them.
 
 Everything the site publishes is public open data. There are no accounts, no tracking and
 nothing to sign up for.
@@ -86,7 +85,7 @@ The mirror is not an optimisation, it is the design: one division is ~76 KB upst
 search endpoint is capped at 450 POSTs per 3000 s per IP, so proxying would be both slow and
 rude. The mirror is disposable — gitignored, rebuildable from the API at any time.
 
-The solution (`VoteCheck.sln`) has seven projects:
+The solution (`VoteCheck.sln`) has four projects:
 
 | Project | Type | What it is |
 |---|---|---|
@@ -94,9 +93,6 @@ The solution (`VoteCheck.sln`) has seven projects:
 | `VoteCheck.Core` | Class library | The single boundary to api.eduskunta.fi: typed models, `EduskuntaClient`, an `IMemoryCache` decorator, archive enumeration |
 | `VoteCheck.Core.Tests` | MSTest | `VoteCheck.Core` against real captured responses, committed as fixtures |
 | `VoteCheckWeb.Tests` | MSTest | Queries, presentation and the chamber diagram against a temp database built by the real schema |
-| `VoteCollector` | Class library | Legacy data layer over the retiring table API; returns `DataTable` |
-| `WPFGUI` | Avalonia desktop app | The legacy GUI (named WPFGUI historically; it is Avalonia, not WPF) |
-| `VoteCollectorTests` | MSTest | Tests for `VoteCollector` |
 
 ## Running the web app
 
@@ -216,40 +212,6 @@ guide; the four things most likely to cost an afternoon:
   `startFromIndex + maxResults <= 10000`, and the archive is larger than that. The full archive
   needs the async dataset export.
 
-## The legacy desktop app
-
-`WPFGUI` and `VoteCollector` are the original program: an Avalonia desktop client over
-`avoindata.eduskunta.fi/api/v1/tables/...`, the parliament's **legacy** table API.
-
-That API is scheduled for discontinuation at the **end of 2026**. Checked on 2026-09-21 it had
-not gone anywhere — the table endpoints still answer `200` with live rows and there is no HTTP
-redirect — so this path still works today, and the deadline is real regardless. Nothing new
-should be built on it; see `design.md` for the decision about what happens to these two projects
-before the shutdown.
-
-```
-dotnet run --project WPFGUI/VoteCheckGUI.csproj
-dotnet publish WPFGUI/VoteCheckGUI.csproj -c Release -r win-x64 --self-contained
-```
-
-It reads four tables — `SaliDBAanestys` (divisions), `SaliDBAanestysEdustaja` (individual
-ballots), `SaliDBAanestysJakauma` (party distribution) and `SeatingOfParliament` (currently
-seated members) — through `OpenDataRetriever`, which returns `System.Data.DataTable`:
-
-| Method | Description |
-|--------|-------------|
-| `GetVotingData(year, skipEven, count, type)` | Divisions, optionally filtered by year |
-| `GetVotingDataByDate(date, skipEven, count)` | Divisions matching a date prefix |
-| `GetCurrentMPs()` | Currently seated members (auto-paginated) |
-| `GetEdustajaData(votingId, skipEven, partyFilter)` | Individual ballots for a division |
-| `GetPartyDistData(votingId, skipEven, type)` | Party distribution for a division |
-| `GetCombinedData(inputName, skipEven, count, type)` | Ballots enriched with division details |
-
-The GUI searches by surname or date, lists currently seated members, toggles Swedish party
-names, and drills down from a division to its party distribution to individual ballots.
-Vote values are `Jaa`, `Ei`, `Tyhjä` and `Poissa`; the party names it maps live in
-`Parties.txt`.
-
 ## Technology
 
 | Category | Technology |
@@ -258,13 +220,12 @@ Vote values are `Jaa`, `Ei`, `Tyhjä` and `Poissa`; the party names it maps live
 | Runtime | .NET 8.0 |
 | Web | ASP.NET Core Razor Pages, minimal APIs, Swashbuckle 6.5 |
 | Storage | SQLite (`Microsoft.Data.Sqlite` 8.0) with FTS5 |
-| Desktop (legacy) | [Avalonia](https://avaloniaui.net/) 11.3.12, DataGrid, Fluent theme, Inter fonts |
 | JSON | Newtonsoft.Json 13.0.3 |
 | Testing | MSTest |
 | Deployment | Docker, Caddy, Cloudflare, UpCloud |
 
 Prerequisites: the [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), and
-internet access for whichever upstream you are pointing at — unless you are running against
+internet access to api.eduskunta.fi — unless you are running against
 the committed sample database, which needs neither.
 
 ```bash

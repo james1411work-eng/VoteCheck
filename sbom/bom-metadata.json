@@ -85,7 +85,7 @@
       },
       {
         "name": "edustajavahti:cra:scope",
-        "value": "The deployed Edustajavahti container image. The Avalonia desktop app (WPFGUI) and the test projects are separate and not covered."
+        "value": "The deployed Edustajavahti container image. The test projects are separate and not covered."
       },
       {
         "name": "edustajavahti:sbom:generator",

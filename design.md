@@ -1,18 +1,13 @@
 # VoteCheck — Design & Technical Roadmap
 
-*Last updated: 2026-10-19*
+*Last updated: 2026-12-30*
 
-> **Upstream migration: done for the product, open only for the desktop remnant.**
-> `VoteCheckWeb` and `VoteCheck.Core` have read `api.eduskunta.fi` and nothing else since
-> 2026-08-29 (§7 step 4). What still reads the legacy table API
-> (`avoindata.eduskunta.fi/api/v1/tables/...`) is `VoteCollector` and the Avalonia GUI above it.
-> That API is scheduled for discontinuation at the **end of 2026**, which makes those two
-> projects a decision with a date on it rather than an open-ended tidy-up — see §9.
->
-> Checked again on 2026-09-21: the legacy API has **not** begun redirecting, whatever earlier
-> drafts of this file said. The table endpoints still answer `200` with live rows and there is
-> no HTTP redirect anywhere. The published shutdown stands and the urgency was real; the
-> mechanism described here was simply invented.
+> **Upstream migration: done.** Everything here has read `api.eduskunta.fi` and nothing else
+> since 2026-12-30. The web product moved on 2026-08-29 (§7 step 4). The original desktop
+> program, `VoteCollector` and `WPFGUI`, read the legacy table API
+> (`avoindata.eduskunta.fi/api/v1/tables/...`), which is scheduled to shut down at the end of
+> 2026, and was deleted rather than ported ([#68](https://github.com/mashi89/VoteCheck/issues/68), §9).
+> Later sections still mention both where they record how the product got here.
 >
 > **How the new API actually behaves now lives in its own file**,
 > [`docs/eduskunta-api.md`](docs/eduskunta-api.md) — every claim there was checked against the
@@ -37,17 +32,13 @@ Typical user questions the product should answer in a few taps:
 
 ## 2. Current State (as-is)
 
-*Rewritten 2026-09-21. What this section described — a desktop program and nothing else — has
-been the minority of the repository since the web product shipped.*
+*Rewritten 2026-09-21; the desktop program this section first described was deleted on
+2026-12-30.*
 
 ```
 api.eduskunta.fi ──▶ VoteCheck.Core ──▶ VoteSyncService ──▶ votecheck.db ──▶ VoteCheckWeb ──▶ edustajavahti.fi
  (JSON, no auth)      the single         (hosted inside      (SQLite +       Razor pages       (live since
                       upstream boundary   VoteCheckWeb)       FTS5 mirror)    + /api/v1         2026-09-04)
-
-avoindata.eduskunta.fi ──▶ VoteCollector ──▶ WPFGUI (Avalonia)     ← legacy, on a dead clock
- (legacy table API,         DataTable,       desktop XAML app
-  shuts down end of 2026)   static state
 ```
 
 | Component | State |
@@ -56,7 +47,6 @@ avoindata.eduskunta.fi ──▶ VoteCollector ──▶ WPFGUI (Avalonia)     �
 | `VoteCheck.Core` | The single boundary to api.eduskunta.fi: typed models, `EduskuntaClient`, `CachingEduskuntaClient`, archive enumeration through `/search`, and the matter lookup. |
 | `votecheck.db` | SQLite + FTS5 mirror, 2023 onward (~2,800 divisions and their ~199 ballots each, plus the matters behind them). Disposable: gitignored, rebuildable, one writer. |
 | `VoteCheck.Core.Tests` / `VoteCheckWeb.Tests` | MSTest against committed fixtures and a temp database built by the real schema. |
-| `VoteCollector` + `WPFGUI` | Untouched since the migration. Static class, `DataTable`, synchronous `HttpClient`, reading an API that shuts down at the end of 2026. |
 
 ### What is still weak
 
@@ -79,7 +69,6 @@ avoindata.eduskunta.fi ──▶ VoteCollector ──▶ WPFGUI (Avalonia)     �
 5. **One instance, one writer.** SQLite on local block storage with the sync as sole writer is
    deliberate (§7 step 7), but it means the deployment cannot scale horizontally and a restart
    is visible.
-6. **The legacy projects have a deadline and no decision** (§9).
 
 ## 3. Target Architecture (to-be)
 
@@ -103,10 +92,10 @@ unauthenticated JSON)  typed models +        Service)       mirror; disposable,
 
 Principles:
 
-- **One core library, many frontends.** `VoteCheck.Core` (evolved from `VoteCollector`) holds all
+- **One core library, many frontends.** `VoteCheck.Core` holds all
   Eduskunta API access, typed domain models (`Mp`, `VotingSession`, `Vote`, `PartyDistribution`,
-  `MpActivitySummary`) and business logic. The web API, the browser UI, and the existing desktop
-  app all consume it.
+  `MpActivitySummary`) and business logic. The web API and the browser UI both
+  consume it.
 - **API in the middle.** The browser talks to *our* API, never to api.eduskunta.fi directly. This
   lets us cache aggressively (immutable historical votes), shape friendly JSON, add computed
   endpoints (activity summaries), and stay comfortably within upstream's rate limit (see §3.1).
@@ -496,9 +485,8 @@ rest stay here until something makes them next.*
   restatement is the same problem at a lower standard, and the no-content-gaps rule above is
   the same finding reached from the other direction. Writing it once, to the guidance, costs
   little more than writing it twice without.
-- **Retire or slim the desktop app** — *promoted to §9's dated decisions.* It is no longer a
-  "once the PWA reaches parity" question: the API it reads shuts down at the end of 2026
-  whatever else happens.
+- ~~**Retire or slim the desktop app**~~ — **deleted 2026-12-30** (§9), because the API it read
+  shuts down at the end of 2026.
 
 ## 6. Risks & Open Questions
 
@@ -507,7 +495,6 @@ through; §7 and §8 hold the history of how each was closed.*
 
 | Risk | Where it stands |
 |------|-----------------|
-| **Legacy API shutdown, end of 2026** | Closed for the product: the sync has read `api.eduskunta.fi` since 2026-08-29 (§7 step 4). Still open for `VoteCollector` and `WPFGUI`, which have no replacement and a deadline — §9's dated decisions |
 | **Modelling an endpoint from documentation alone gets it wrong** — four such claims have now been wrong: bilingual ballot fields, the nested recent-votes array, the `/kansanedustajat` envelope, and `fields` being "silently ignored" | Partly mitigated. `docs/eduskunta-api.md` now records the checked behaviour, and fixtures cover the vote endpoints, the MP endpoints and a `/search` page. **Still missing a captured fixture for `/valtiopaivaasiat`**, which is modelled and in production — its tests assert against hand-built objects. Capture it before touching that model again (§9 step 4) |
 | **Mocked tests pass what live traffic rejects** — the mandatory `User-Agent` and `puhemies.henkilonumero: "-"` both got through a green suite | Nothing structural; the working rule is that anything touching an upstream shape gets one real request before it ships, and the response becomes a fixture |
 | **Payload size** — a division is ~76 KB, almost all of it ballots | The mirror pays it once per division rather than per view, and pages project down. A `fields` projection can cut a metadata pass to ~5 KB per division and is not used yet (§9 step 6) |
@@ -880,7 +867,7 @@ Not steps, but they expire, which is why they are written down rather than left 
 
 | By | Decision |
 |---|---|
-| **End of 2026** | **`VoteCollector` and `WPFGUI`.** They read `avoindata.eduskunta.fi`, which shuts down then, and nothing has touched them since the migration. Port or delete — and the case for deleting is strong: the web product supersedes both, and a desktop client for a dead API costs a test suite, an SBOM entry and a place in every architecture diagram. Tracked in [#68](https://github.com/mashi89/VoteCheck/issues/68); it should not be decided in December |
+| ~~End of 2026~~ | **`VoteCollector` and `WPFGUI`: deleted, 2026-12-30** ([#68](https://github.com/mashi89/VoteCheck/issues/68)). They read `avoindata.eduskunta.fi`, which is scheduled to shut down then. Not ported, because the site and `/api/v1` supersede both, and a desktop client for a dead API still costs a test suite and a place in every document. The code is in git history; the last commit that has it is `1b4c3dd` |
 | When the account leaves trial | **The UpCloud firewall layer** (§7 step 7). It absorbs volumetric floods before the network interface; `DOCKER-USER` filtering covers everything else. Note it is stateless: outbound must stay open **and** inbound needs rules admitting the replies to the server's own connections, or the sync, certificate renewal, apt and NTP fail quietly while the site keeps serving ([#72](https://github.com/mashi89/VoteCheck/issues/72), fixed in `deploy/README.md` Phase F by [#75](https://github.com/mashi89/VoteCheck/pull/75)) |
 | Open since 2026-09-04 | **Name clearance for `edustajavahti.fi`** at PRH, EUIPO and ytj.fi. The domain is registered and live; nobody has checked whether the name is clear |
 | No date, and that is the problem | **Fixture refresh.** Fixtures are a point-in-time snapshot and nothing refreshes them on a schedule, so a silent upstream change stays silent until something else breaks. Either pick an interval or accept the drift deliberately |
