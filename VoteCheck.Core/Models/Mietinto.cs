@@ -30,7 +30,16 @@ namespace VoteCheck.Core.Models
 
         private static readonly Regex Whitespace = new(@"\s+", RegexOptions.CultureInvariant);
         private static readonly Regex LeadingNumber = new(@"^(?<n>\d+)\.\s*", RegexOptions.CultureInvariant);
-        private static readonly Regex DissentTitle = new(@"^Vastalause(?:\s+(?<n>\d+))?$", RegexOptions.CultureInvariant);
+
+        // "Vastalause", "Vastalause 1", and as the finance committee titles them, with the
+        // parties behind it: "Vastalause 1 /sd", "Vastalause 2 /vihr+vas", "Vastalause vas, vihr."
+        private static readonly Regex DissentTitle = new(
+            @"^Vastalause(?:\s+(?<n>\d+))?(?:\s*/\s*|\s+|$)(?:\p{Ll}[\p{Ll}\s,+.]*)?$", RegexOptions.CultureInvariant);
+
+        // The heading over a dissent's statements, numbered when each has its own: "Vastalauseen
+        // lausumaehdotus 2". Upstream misspells it now and then ("lausuumaehdotukset").
+        private static readonly Regex StatementHeading = new(
+            @"^Vastalauseen\s+lausu\w*ehdotu\w*(?:\s+(?<n>\d+))?$", RegexOptions.CultureInvariant);
 
         public static Mietinto Parse(string xml)
         {
@@ -77,22 +86,10 @@ namespace VoteCheck.Core.Models
                 if (!match.Success)
                     continue;
 
-                // "1.\tEduskunta edellyttää, että …" — numbered in the text, not in an element.
-                var dissentStatements = dissent.Descendants()
-                    .Where(e => e.Name.LocalName == "SuppeaLausumaKannanottoOsa")
-                    .SelectMany(e => e.Elements().Where(c => c.Name.LocalName == "SisennettyKappaleKooste"))
-                    .Select(e => Collapse(Wording(e)))
-                    .Select(t => LeadingNumber.Match(t) is { Success: true } m ? (Number: int.Parse(m.Groups["n"].Value), Text: t[m.Length..]) : (Number: 0, Text: ""))
-                    .ToList();
-
-                // Statements numbered 1, 2, 3 … in order, or none are used: a list that skips or
-                // repeats a number cannot be matched to "ehdotus 2" with any confidence.
-                var ordered = dissentStatements.Select((s, i) => s.Number == i + 1).All(ok => ok);
-
                 dissents.Add(new Vastalause
                 {
                     Numero = match.Groups["n"].Success ? int.Parse(match.Groups["n"].Value) : null,
-                    Lausumat = ordered ? dissentStatements.Select(s => s.Text).ToList() : new List<string>(),
+                    Lausumat = Statements(dissent),
                     Pykalat = Sections(dissent.Descendants().Where(e => e.Name.LocalName == "Saados")),
                 });
             }
@@ -101,12 +98,47 @@ namespace VoteCheck.Core.Models
             return report;
         }
 
+        // A dissent's statements in order, or none when their order is not certain.
+        //
+        // Numbered in the text and not in an element: "1.\tEduskunta edellyttää, että …". A list
+        // that skips or repeats a number cannot be matched to "ehdotus 2" with any confidence.
+        // A lone statement carries no number, and a few dissents number the headings instead or
+        // nothing at all; then every paragraph has to be a statement in form, and Resolve still
+        // holds their count to what the minutes said.
+        private static IReadOnlyList<string> Statements(XElement dissent)
+        {
+            var found = new List<(int? Number, string Text)>();
+            foreach (var part in dissent.Descendants().Where(e => e.Name.LocalName == "SuppeaLausumaKannanottoOsa"))
+            {
+                // What stands before the heading is the dissent's motion, not a statement.
+                var elements = part.Elements().ToList();
+                var start = elements.FindIndex(e => StatementHeading.IsMatch(Text(e)));
+                int? heading = null;
+                foreach (var e in elements.Skip(Math.Max(start, 0)))
+                {
+                    if (StatementHeading.Match(Text(e)) is { Success: true } h)
+                        heading = h.Groups["n"].Success ? int.Parse(h.Groups["n"].Value) : null;
+                    else if (e.Name.LocalName == "SisennettyKappaleKooste" && Collapse(Wording(e)) is { Length: > 0 } text)
+                        found.Add(LeadingNumber.Match(text) is { Success: true } m
+                            ? (int.Parse(m.Groups["n"].Value), text[m.Length..])
+                            : (heading, text));
+                }
+            }
+
+            var numbered = found.Select((s, i) => s.Number == i + 1).All(ok => ok);
+            var unnumbered = found.All(s => s.Number == null && s.Text.StartsWith("Eduskunta ", StringComparison.Ordinal));
+            return numbered || unnumbered ? found.Select(s => s.Text).ToList() : new List<string>();
+        }
+
         // Fills in the text a reference from the minutes points to, when this report has it.
         // Returns whether it did. Anything that does not line up — a dissent number the report
         // does not have, a different number of statements than the minutes counted — leaves
         // the option as it was.
         public bool Resolve(PoytakirjaVaihtoehto option)
         {
+            if (option.Osat.Count > 0)
+                return option.Osat.Count(Resolve) > 0;
+
             var reference = option.Viite;
             if (reference == null)
                 return false;
@@ -126,11 +158,12 @@ namespace VoteCheck.Core.Models
             }
             else
             {
-                var dissent = reference.Vastalause is int v
-                    ? Vastalauseet.SingleOrDefault(d => d.Numero == v)
-                    : Vastalauseet.Count == 1 ? Vastalauseet[0] : null;
-                if (dissent == null)
+                var named = Vastalauseet
+                    .Where(d => reference.Vastalause == null || d.Numero == reference.Vastalause)
+                    .ToList();
+                if (named.Count != 1)
                     return false;
+                var dissent = named[0];
 
                 var name = dissent.Numero is int dn ? $"Vastalause {dn}" : "Vastalause";
                 if (reference.Lausuma is int n)
