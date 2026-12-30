@@ -67,6 +67,10 @@ namespace VoteCheck.Core
             string matterId, string reportId, CancellationToken cancellationToken = default) =>
             _inner.GetCommitteeReportAsync(matterId, reportId, cancellationToken);
 
+        public Task<PoytakirjanLiite?> GetMinutesAttachmentAsync(
+            string edktunnus, CancellationToken cancellationToken = default) =>
+            _inner.GetMinutesAttachmentAsync(edktunnus, cancellationToken);
+
         // A matter's keywords and title are settled long before anyone reads them here, and
         // roughly three divisions share each one, so this is the same win as a completed vote:
         // a page showing several divisions of one bill fetches it once.

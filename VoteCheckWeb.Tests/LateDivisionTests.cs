@@ -95,6 +95,26 @@ public class LateDivisionTests {
         Assert.AreEqual( 2, _upstream.MinutesCalls, "and once more for the late one" );
     }
 
+    [TestMethod]
+    public async Task HandedOutProposal_ThatCannotBeRead_LeavesTheRestOfTheMinutes() {
+        PoytakirjaVaihtoehto Side() => new() {
+            Nimi = "Tiina Elon ehdotus", Teksti = "from the minutes",
+            Liite = new LiiteViite { Edktunnus = "EDK-1", Tekija = "Tiina Elo", Numero = 1, Maara = 1 },
+        };
+        _upstream.Minutes = new Poytakirja {
+            Edktunnus = "EDK-2026-AK-1",
+            Aanestykset = [
+                new PoytakirjaAanestys { Valtiopaivavuosi = 2026, Istuntonumero = 136, Aanestysnumero = 1, Asettelu = "first", Jaa = new() { Nimi = "Mietintö" }, Ei = Side() },
+                new PoytakirjaAanestys { Valtiopaivavuosi = 2026, Istuntonumero = 136, Aanestysnumero = 2, Asettelu = "second", Jaa = new() { Nimi = "Mietintö" }, Ei = Side() },
+            ],
+        };
+        _upstream.Votes.AddRange( [Division( 1 ), Division( 2 )] );
+        await Cycles( 2 );
+
+        Assert.AreEqual( "from the minutes", _db.Queries.GetMinutes( "2026-136-1" )?.No?.Text );
+        CollectionAssert.AreEqual( new[] { "EDK-1" }, _upstream.AttachmentsAsked, "once for both votes, and not again" );
+    }
+
     private static Aanestys Division( int number ) => new() {
         Id = $"2026-136-{number}",
         Istuntopvm = "2026-12-18+02:00",
@@ -108,6 +128,7 @@ public class LateDivisionTests {
         public List<int> StartIndexes { get; } = [];
         public Poytakirja? Minutes { get; set; }
         public int MinutesCalls { get; private set; }
+        public List<string> AttachmentsAsked { get; } = [];
 
         public Task<VotePage> GetVotePageAsync( int fromVpYear, int startFromIndex, int maxResults, CancellationToken ct ) {
             StartIndexes.Add( startFromIndex );
@@ -125,6 +146,10 @@ public class LateDivisionTests {
 
         public Task<Valtiopaivaasia?> GetMatterAsync( string id, CancellationToken ct ) => throw new NotSupportedException();
         public Task<Mietinto?> GetCommitteeReportAsync( string matterId, string reportId, CancellationToken ct ) => throw new NotSupportedException();
+        public Task<PoytakirjanLiite?> GetMinutesAttachmentAsync( string edktunnus, CancellationToken ct ) {
+            AttachmentsAsked.Add( edktunnus );
+            return Task.FromResult<PoytakirjanLiite?>( null );
+        }
         public Task<IReadOnlyList<Mp>> GetMpsAsync( CancellationToken ct ) => throw new NotSupportedException();
         public Task<Mp?> GetMpAsync( int henkilonumero, CancellationToken ct ) => throw new NotSupportedException();
         public Task<Aanestys?> GetVoteAsync( string id, CancellationToken ct ) => throw new NotSupportedException();

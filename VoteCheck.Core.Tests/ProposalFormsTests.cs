@@ -124,6 +124,18 @@ namespace VoteCheck.Core.Tests
         }
 
         [TestMethod]
+        public void UnsecondedMotion_DoesNotHideTheOthers()
+        {
+            // 2026-84-1.
+            const string Sentence = "Keskustelussa ovat edustaja Anne Kalmari edustaja Eerikki Viljasen kannattamana, edustaja Sofia Virta edustaja Tiina Elon kannattamana ja edustaja Mai Kivelä tehneet ehdotukset epäluottamuslauseen antamisesta valtioneuvostolle.";
+            var vote = Vote("Anne Kalmarin ehdotus ”jaa”, Sofia Virran ehdotus ”ei”.", Sentence);
+
+            Assert.AreEqual("Ehdotus epäluottamuslauseen antamisesta valtioneuvostolle.", vote.Jaa!.Teksti);
+            Assert.AreEqual("Ehdotus epäluottamuslauseen antamisesta valtioneuvostolle.", vote.Ei!.Teksti);
+            Assert.AreEqual("", Vote("Anne Kalmarin ehdotus ”jaa”, Mai Kivelän ehdotus ”ei”.", Sentence).Ei!.Teksti);
+        }
+
+        [TestMethod]
         public void SecondingAMotion_IsNotMakingIt()
         {
             var vote = Vote("Luottamuslause valtioneuvostolle ”jaa”, Hanna Sarkkisen ehdotus ”ei”.",
