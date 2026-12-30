@@ -259,7 +259,8 @@ Things that cost time:
   "category":       "aanestys",
   "maxResults":     50,
   "startFromIndex": 0,
-  "sort":           [{ "property": "istuntopvm", "ascending": true }],
+  "sort":           [{ "property": "istuntopvm", "ascending": true },
+                     { "property": "aanestysalkuaika", "ascending": true }],
   "expression":     { "property": "istuntovpvuosi", "from": 2023, "to": 9999 }
 }
 ```
@@ -267,6 +268,17 @@ Things that cost time:
 `sort` is an array of `{property, ascending}`, and **the spec does document it that way** — both
 in the `Sort` schema and in every example. A note in this project's history claims it differs
 from the spec; it does not, and did not need rediscovering.
+
+### Sorting by `istuntopvm` alone shuffles a day's divisions
+
+`istuntopvm` is a date, and divisions that share it come back in no useful order: on 2026-12-30
+session 136/2026 read 158, 162, 166, 165, 4, 20, 29, … A stored index is then unsafe while
+parliament is voting, because later divisions of the same day sort in before it. This lost about
+145 divisions from the mirror before it was noticed (#84). Adding `aanestysalkuaika` as a second
+sort key gives the order the votes were held in.
+
+A division indexed late can still land before a stored index, so the sync also compares how many
+divisions it holds with `totalResultCount`, and walks the archive again when it is short.
 
 ### `startFromIndex + maxResults` may not exceed 10000
 

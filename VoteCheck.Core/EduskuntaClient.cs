@@ -134,7 +134,14 @@ namespace VoteCheck.Core
                 category = "aanestys",
                 maxResults,
                 startFromIndex,
-                sort = new[] { new { property = "istuntopvm", ascending = true } },
+                // The date alone is not an order: upstream returns the divisions of one day
+                // shuffled, so one held later in the day could sort in before a stored cursor
+                // and never be read. The start time puts them in the order they were held.
+                sort = new[]
+                {
+                    new { property = "istuntopvm", ascending = true },
+                    new { property = "aanestysalkuaika", ascending = true },
+                },
                 expression = new { property = "istuntovpvuosi", from = fromVpYear, to = 9999 },
             };
 

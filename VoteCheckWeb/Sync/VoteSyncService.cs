@@ -8,9 +8,10 @@ namespace VoteCheckWeb.Sync;
 // Fills the local SQLite mirror from api.eduskunta.fi, then tails it.
 //
 // The archive is walked oldest-first through IEduskuntaClient.GetVotePageAsync, storing the
-// index reached in sync_state. Because that enumeration sorts ascending, an index keeps
-// pointing at the same division between cycles: new votes append past the cursor, so
-// resuming is just "carry on from where we stopped" with no risk of skipping or repeating.
+// index reached in sync_state. Because that enumeration is chronological, an index normally
+// keeps pointing at the same division between cycles and new votes append past the cursor.
+// Normally, not always: a division upstream indexes late lands before the cursor. So reaching
+// the end is not taken as proof of holding everything — see RewalkIfShort.
 //
 // Everything a division needs is in one payload — tallies, party breakdowns and all ~199
 // ballots — so there is no per-vote follow-up call. One page is one transaction.
@@ -66,7 +67,7 @@ public sealed class VoteSyncService : BackgroundService {
         }
     }
 
-    private async Task SyncAsync( CancellationToken ct ) {
+    internal async Task SyncAsync( CancellationToken ct ) {
         using var conn = _db.Open();
 
         // Rows imported before a column or table existed carry nothing in it, and the cursor
@@ -119,8 +120,31 @@ public sealed class VoteSyncService : BackgroundService {
             _log.LogInformation( "Backfill complete: {Total} divisions from {MinYear} onward", total, _minYear );
         }
 
+        if ( total > 0 && cursor >= total )
+            RewalkIfShort( conn, total );
+
         await SyncMattersAsync( conn, ct );
         await SyncMinutesAsync( conn, ct );
+    }
+
+    // The cursor has reached the end, yet the mirror may hold fewer divisions than upstream
+    // has: one that was sorted in behind the cursor was never read. Walk the archive again
+    // from the next cycle, which imports what is missing and leaves the rest as it is.
+    //
+    // Once per upstream total. If the walk does not close the gap, repeating it will not
+    // either, and it is some 250 MB; the next division to arrive changes the total and
+    // earns another try.
+    private void RewalkIfShort( SqliteConnection conn, int total ) {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM session WHERE vp_year >= $minYear";
+        cmd.Parameters.AddWithValue( "$minYear", _minYear );
+        var held = Convert.ToInt32( cmd.ExecuteScalar() );
+        if ( held >= total || GetState( conn, "rewalked_at_total" ) == total.ToString() ) return;
+
+        SetState( conn, "rewalked_at_total", total.ToString() );
+        SetState( conn, "vote_cursor", "0" );
+        _log.LogWarning(
+            "Holding {Held} divisions of {Total}; walking the archive again for the rest", held, total );
     }
 
     // Read each session's minutes for what the sides of its votes stood for. Context, like the
@@ -360,6 +384,17 @@ public sealed class VoteSyncService : BackgroundService {
         foreach ( var vote in page.Votes ) {
             if ( string.IsNullOrWhiteSpace( vote.Id ) )
                 continue;
+
+            // A session's minutes are read once, and votes the mirror lacked at the time were
+            // passed over. A division that turns up afterwards needs them read again.
+            Exec( conn, tx, """
+                DELETE FROM sitting_minutes
+                WHERE vp_year = $year AND session_number = $session
+                  AND NOT EXISTS ( SELECT 1 FROM session WHERE id = $id )
+                """,
+                ( "$id", vote.Id ),
+                ( "$year", ParseInt( vote.Istuntovpvuosi ) ),
+                ( "$session", ParseInt( vote.Istuntonumero ) ) );
 
             var tulos = vote.Aanestystulos;
             Exec( conn, tx, """
