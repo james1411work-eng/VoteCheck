@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace VoteCheck.Core.Tests
 {
     // Minimal mock transport: constructor-injected HttpClient means no reflection is
-    // needed to substitute it (unlike the legacy VoteCollectorTests mocks).
+    // needed to substitute it.
     internal sealed class StubHttpMessageHandler : HttpMessageHandler
     {
         private readonly string _responseBody;
