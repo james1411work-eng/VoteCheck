@@ -43,9 +43,11 @@ namespace VoteCheck.Core
         // uusimmat-aanestykset only returns the newest handful. This goes through the search
         // index instead, which is the only surface that can page the whole archive.
         //
-        // Ordering is ascending by sitting date deliberately. New divisions then append at the
-        // end, so an index stays pointing at the same vote between cycles and a stored cursor
-        // survives; descending order would renumber everything each time parliament sits.
+        // Ordering is ascending by sitting date and then start time deliberately. New divisions
+        // then append at the end, so an index stays pointing at the same vote between cycles and
+        // a stored cursor survives; descending order would renumber everything each time
+        // parliament sits. A division upstream indexes late can still land before the cursor,
+        // so a caller keeping one should compare what it holds against TotalCount.
         //
         // Bounded by MaxSearchWindow: startFromIndex + maxResults may not exceed it. The
         // window comfortably covers a recent-years backfill (2023 onward is ~2,800 divisions),

@@ -598,7 +598,8 @@ In priority order; each step is independently landable.
    **Done 2026-08-29**, verified against the live API rather than stubs: an empty database
    reached 205 divisions for vp-year 2026, 202 MPs and 40,795 ballots with zero orphaned
    rows and a complete FTS index, and a restart re-imported nothing. The cursor lives in
-   `sync_state["vote_cursor"]`, one page per transaction.
+   `sync_state["vote_cursor"]`, one page per transaction. A cursor at the end is not proof of
+   a complete mirror (#84), so the sync also checks its row count against upstream's total.
 
    Two upstream realities that only live traffic exposed, both of which stubbed tests
    passed straight through:

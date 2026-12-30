@@ -56,6 +56,21 @@ namespace VoteCheck.Core.Tests
         }
 
         [TestMethod]
+        public async Task GetVotePageAsync_OrdersOneDaysDivisionsByStartTime()
+        {
+            // By date alone upstream returns a day's divisions shuffled, so those held after a
+            // sync could sort in before its cursor. That lost about 100 of the votes on the 2027 budget.
+            var handler = new StubHttpMessageHandler(Fixtures.VoteSearch);
+
+            await CreateClient(handler).GetVotePageAsync(2023, 0, 50);
+
+            var sort = (JArray)JObject.Parse(handler.RequestBody!)["sort"]!;
+            Assert.AreEqual(2, sort.Count);
+            Assert.AreEqual("aanestysalkuaika", (string?)sort[1]["property"]);
+            Assert.IsTrue((bool)sort[1]["ascending"]!);
+        }
+
+        [TestMethod]
         public async Task GetVotePageAsync_UnwrapsCategoryEnvelopes()
         {
             // Search returns one envelope per hit with a slot per category, not a bare vote.
