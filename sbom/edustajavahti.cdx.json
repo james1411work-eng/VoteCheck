@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:7745ed52-aba3-5356-9cf9-e3c974baae54",
+  "serialNumber": "urn:uuid:beb6a857-a4b6-50ef-a7f5-0642dac7e5aa",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-30T05:53:22Z",
+    "timestamp": "2026-12-30T13:19:22Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -741,6 +741,49 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:nuget/PdfPig@0.1.16",
+      "authors": [
+        {
+          "name": "UglyToad"
+        }
+      ],
+      "name": "PdfPig",
+      "version": "0.1.16",
+      "description": "Reads text content from PDF documents and supports document creation. Apache 2.0 licensed.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7253C047AEB4BBBA063063B4F88E0902ADE896BB1B21C28EDA6DC9B40B8EA30F886D2EB63F27E1D341859C6D743609769E2CD34B9F83B024A59DD5BAB0BBCD05"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:nuget/PdfPig@0.1.16",
+      "externalReferences": [
+        {
+          "url": "https://github.com/UglyToad/PdfPig",
+          "type": "website"
+        },
+        {
+          "url": "https://github.com/UglyToad/PdfPig",
+          "type": "vcs"
+        }
+      ],
+      "properties": [
+        {
+          "name": "edustajavahti:sbom:assetScope",
+          "value": "runtime"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:nuget/SQLitePCLRaw.bundle_e_sqlite3@2.1.6",
       "authors": [
         {
@@ -1158,6 +1201,7 @@
         "pkg:nuget/Microsoft.Extensions.Primitives@8.0.0",
         "pkg:nuget/Microsoft.OpenApi@1.2.3",
         "pkg:nuget/Newtonsoft.Json@13.0.3",
+        "pkg:nuget/PdfPig@0.1.16",
         "pkg:nuget/SQLitePCLRaw.bundle_e_sqlite3@2.1.6",
         "pkg:nuget/SQLitePCLRaw.core@2.1.6",
         "pkg:nuget/SQLitePCLRaw.lib.e_sqlite3@2.1.6",
@@ -1173,7 +1217,8 @@
       "ref": "VoteCheck.Core@1.0.0",
       "dependsOn": [
         "pkg:nuget/Microsoft.Extensions.Caching.Memory@8.0.1",
-        "pkg:nuget/Newtonsoft.Json@13.0.3"
+        "pkg:nuget/Newtonsoft.Json@13.0.3",
+        "pkg:nuget/PdfPig@0.1.16"
       ]
     },
     {
@@ -1249,6 +1294,9 @@
     },
     {
       "ref": "pkg:nuget/Newtonsoft.Json@13.0.3"
+    },
+    {
+      "ref": "pkg:nuget/PdfPig@0.1.16"
     },
     {
       "ref": "pkg:nuget/SQLitePCLRaw.bundle_e_sqlite3@2.1.6",

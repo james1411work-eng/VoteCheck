@@ -93,5 +93,11 @@ namespace VoteCheck.Core
         // the matter does not list the report.
         Task<Mietinto?> GetCommitteeReportAsync(
             string matterId, string reportId, CancellationToken cancellationToken = default);
+
+        // An attachment to a session's minutes, by its document identifier. Upstream has these
+        // only as PDF: /html answers 404 and /xml redirects to a file that does not exist. Null
+        // when there is none, or it is not one that can be read. See PoytakirjanLiite.
+        Task<PoytakirjanLiite?> GetMinutesAttachmentAsync(
+            string edktunnus, CancellationToken cancellationToken = default);
     }
 }

@@ -224,6 +224,12 @@ in the archive:
 - **"Ehdotus 2" can exist twice for one member**: once from a dissent and once handed out in the
   chamber (`Pöytäkirjan liite 5A`). The vote says which only by `vastalauseen mukainen`
   (2026-71-20 against 2026-71-23).
+- **What members hand out is an attachment, and only a PDF.** The item links it as a
+  `KohtaAsiakirja` typed `Pöytäkirjan liite`, whose `hyperlinkkiKoodi` is the edktunnus. Fetch
+  `GET /asiakirjat/edktunnus/{id}/pdf`; `/html` answers 404 and `/xml` redirects to a file that
+  does not exist. All have real text. Under a heading for the kind of proposal comes each
+  proposer (`Saara Hyrkkö (vihr) Hanna Sarkkisen (vas) kannattamana:`, or `/vihr` in 2023) and
+  the wording. Motions of no confidence are worded only here.
 
 ### Committee reports — the texts the minutes refer to
 

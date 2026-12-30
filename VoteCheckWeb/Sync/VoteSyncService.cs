@@ -80,6 +80,7 @@ public sealed class VoteSyncService : BackgroundService {
         RereadMinutesOnce( conn, "minutes_reports", "read the committee reports they refer to" );
         RereadMinutesOnce( conn, "minutes_more_forms", "read the proposals it did not recognise before" );
         RereadMinutesOnce( conn, "minutes_dissent_statements", "find more of the statements taken from dissents" );
+        RereadMinutesOnce( conn, "minutes_attachments", "read the proposals handed out in the chamber" );
 
         var cursor = int.TryParse( GetState( conn, "vote_cursor" ), out var stored ) ? stored : 0;
         var imported = 0;
@@ -181,8 +182,10 @@ public sealed class VoteSyncService : BackgroundService {
 
             try {
                 var minutes = await _api.GetSessionMinutesAsync( year, session, ct );
-                if ( minutes != null )
+                if ( minutes != null ) {
                     await ResolveFromReportsAsync( conn, minutes, reports, ct );
+                    await ResolveFromAttachmentsAsync( minutes, ct );
+                }
                 if ( StoreMinutes( conn, year, session, minutes ) > 0 ) read++;
             } catch ( Exception ex ) when ( ex is not OperationCanceledException ) {
                 _log.LogWarning( ex, "Could not read minutes of session {Session}/{Year}; will retry next cycle",
@@ -223,6 +226,25 @@ public sealed class VoteSyncService : BackgroundService {
 
             if ( vote.Jaa != null ) report.Resolve( vote.Jaa );
             if ( vote.Ei != null ) report.Resolve( vote.Ei );
+        }
+    }
+
+    // The same for the proposals members handed out in the chamber, which are attachments to the
+    // minutes themselves. A failed request throws here too, for the same reason.
+    private async Task ResolveFromAttachmentsAsync( Poytakirja minutes, CancellationToken ct ) {
+        var sides = minutes.Aanestykset
+            .SelectMany( v => new[] { v.Jaa, v.Ei } )
+            .OfType<PoytakirjaVaihtoehto>()
+            .ToList();
+
+        foreach ( var id in sides.SelectMany( s => s.Liitteet ).Distinct().ToList() ) {
+            var attachment = await _api.GetMinutesAttachmentAsync( id, ct );
+            await Task.Delay( _requestDelay, ct );
+            if ( attachment == null ) {
+                _log.LogWarning( "Could not read attachment {Id} to the minutes; its votes keep what the minutes say", id );
+                continue;
+            }
+            foreach ( var side in sides ) attachment.Resolve( side, id );
         }
     }
 

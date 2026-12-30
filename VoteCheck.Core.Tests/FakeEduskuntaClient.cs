@@ -117,6 +117,15 @@ namespace VoteCheck.Core.Tests
             return Report;
         }
 
+        public PoytakirjanLiite? Attachment { get; set; }
+
+        public async Task<PoytakirjanLiite?> GetMinutesAttachmentAsync(
+            string edktunnus, CancellationToken cancellationToken = default)
+        {
+            await WaitForGateAsync().ConfigureAwait(false);
+            return Attachment;
+        }
+
         private Task WaitForGateAsync() => Gate?.Task ?? Task.CompletedTask;
     }
 }

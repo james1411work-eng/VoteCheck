@@ -277,6 +277,20 @@ namespace VoteCheck.Core
             return xml is null ? null : Mietinto.Parse(xml);
         }
 
+        public async Task<PoytakirjanLiite?> GetMinutesAttachmentAsync(
+            string edktunnus, CancellationToken cancellationToken = default)
+        {
+            using var response = await _httpClient
+                .GetAsync($"asiakirjat/edktunnus/{Uri.EscapeDataString(edktunnus)}/pdf", cancellationToken)
+                .ConfigureAwait(false);
+
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return null;
+
+            response.EnsureSuccessStatusCode();
+            return PoytakirjanLiite.Parse(await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false));
+        }
+
         // Answered with a redirect to the document store, which HttpClient follows.
         private async Task<string?> GetDocumentXmlAsync(string edktunnus, CancellationToken cancellationToken)
         {
